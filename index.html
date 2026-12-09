@@ -6170,7 +6170,7 @@ const KEYS = Object.create(null);
 const HIT = Object.create(null); // pressed this frame
 let INVERT = false;
 const CAMCFG = {
-  walk: { dist: 11, h: 4.5, pitch: 0.16, fov: 62 },
+  walk: { dist: 14, h: 6.4, pitch: 0.16, fov: 62 },
   kart: { dist: 13.5, h: 2.4, pitch: 0.27, fov: 62 },
   plane: { dist: 19, h: 1.4, pitch: 0.2, fov: 66 },
   boat: { dist: 15, h: 2.8, pitch: 0.24, fov: 62 },
@@ -6532,7 +6532,7 @@ const _v = new THREE.Vector3(), _n = new THREE.Vector3(), _d = new THREE.Vector3
 function axis(pos, neg) { return (KEYS[pos] ? 1 : 0) - (KEYS[neg] ? 1 : 0); }
 
 function stepWalk(dt) {
-  const R = 0.75, H = 4.2, STEP = LEVEL.walkStep || 1.4;
+  const R = 0.95, H = 4.2 * FSCALE, STEP = LEVEL.walkStep || 1.4;
   const fwdIn = (KEYS.KeyW || KEYS.ArrowUp ? 1 : 0) - (KEYS.KeyS || KEYS.ArrowDown ? 1 : 0);
   const sideIn = axis('KeyD', 'KeyA');
   P.camYaw += axis('ArrowLeft', 'ArrowRight') * 2.8 * dt;
@@ -6755,7 +6755,7 @@ function updateCamera(dt, camera) {
   const cp = Math.cos(P.camPitch), sp = Math.sin(P.camPitch);
   const fx = Math.cos(P.camYaw) * cp, fy = -sp, fz = -Math.sin(P.camYaw) * cp;
   _tgt.set(P.pos.x, P.visY + cfg.h, P.pos.z);
-  if (P.mode === 'walk') { _tgt.x += Math.sin(P.camYaw) * 1.9; _tgt.z += Math.cos(P.camYaw) * 1.9; }
+  if (P.mode === 'walk') { _tgt.x += Math.sin(P.camYaw) * 2.6; _tgt.z += Math.cos(P.camYaw) * 2.6; }
   const want = cfg.dist * P.zoom;
   let d = want;
   // walls block the view at once; leaves only when they are thick enough to hide the player
@@ -6990,6 +6990,7 @@ function rideControl(dt) {
 }
 
 // ── characters: bigger and more detailed than the park guests, with jointed limbs ──
+const FSCALE = 1.5;
 const FTS = 0.15, FTU = (n) => n * FTS;
 function makeWalker(team, variant, withChute) {
   const T = TEAMS[team];
@@ -7001,15 +7002,17 @@ function makeWalker(team, variant, withChute) {
   const thighs = [], shins = [], uarms = [], farms = [];
   for (const sd of [-1, 1]) {
     const th = new THREE.Group(); th.position.set(0, FTU(10), sd * FTU(1.6));
-    th.add(mk((v) => { v.box(-2, -5, 0, 2, 0, 3, PANTS); v.box(1, -5, 0, 3, -3, 3, T.col); }, [0, 0, 1.5]));
+    th.add(mk((v) => { v.box(-2, -5, 0, 2, 0, 3, PANTS); v.box(1, -5, 0, 3, -3, 3, T.col); v.box(-2, -5, sd < 0 ? 0 : 2, 2, 0, sd < 0 ? 1 : 3, T.col, M.NEON); }, [0, 0, 1.5]));
     const sh = new THREE.Group(); sh.position.y = -FTU(5);
-    sh.add(mk((v) => { v.box(-2, -3, 0, 2, 0, 3, PANTS); v.box(-2, -5, 0, 4, -2, 3, BOOT); v.box(-2, -5, 0, 4, -4, 3, WHITE); v.box(3, -4, 0, 4, -3, 3, T.col); }, [0, 0, 1.5]));
+    sh.add(mk((v) => { v.box(-2, -3, 0, 2, 0, 3, PANTS); v.box(-2, -5, 0, 4, -2, 3, BOOT); v.box(-2, -5, 0, 4, -4, 3, T.col, M.NEON); v.box(3, -4, 0, 4, -3, 3, T.col, M.NEON); v.box(-2, -3, sd < 0 ? 0 : 2, 2, -2, sd < 0 ? 1 : 3, T.col, M.NEON); }, [0, 0, 1.5]));
     th.add(sh); rig.add(th); thighs.push(th); shins.push(sh);
   }
   const torso = new THREE.Group(); torso.position.y = FTU(10); rig.add(torso);
   torso.add(mk((v) => {
     v.box(-2, 0, -3, 2, 2, 3, PANTS);
-    v.box(-2, 2, -3, 3, 3, 3, 0xffd23e);                                         // belt
+    v.box(-2, 2, -3, 3, 3, 3, T.col, M.NEON);                                     // glowing belt
+    v.box(-2, 3, -4, 3, 10, -3, T.col); v.box(-2, 4, -4, 3, 5, -3, T.col, M.NEON); v.box(-2, 4, 3, 3, 5, 4, T.col, M.NEON);   // side bands
+    v.box(3, 9, -4, 4, 10, 4, T.col, M.NEON);                                     // collar
     v.box(-2, 3, -4, 3, 10, 4, T.col);                                           // vest
     v.box(3, 4, -3, 4, 9, 3, WHITE);                                             // chest plate
     v.box(3, 5, -1, 4, 8, 1, T.col, M.NEON);                                     // glowing emblem
@@ -7043,14 +7046,15 @@ function makeWalker(team, variant, withChute) {
     v.box(-1, 1, -4, 1, 5, -3, WHITE); v.box(-1, 1, 3, 1, 5, 4, WHITE);          // ear cups
     v.box(3, 2, -3, 4, 4, 3, T.col, M.NEON);                                     // glowing visor
     v.box(3, 4, -3, 4, 5, 3, T.dark);
-    v.box(-3, 7, -1, 3, 8, 1, WHITE);                                            // crest
+    v.box(-3, 7, -1, 3, 8, 1, T.col, M.NEON);                                    // glowing crest
+    v.box(-4, 4, -3, -3, 5, 3, T.col, M.NEON);
     v.box(3, 0, -1, 4, 1, 1, 0x8a4a3a);
   }));
   for (const sd of [-1, 1]) {
     const ua = new THREE.Group(); ua.position.set(0, FTU(9.5), sd * FTU(5)); ua.rotation.order = 'YZX';
-    ua.add(mk((v) => { v.box(-1, -4, 0, 1, 0, 2, T.col); v.box(-1, -4, 0, 1, -3, 2, WHITE); }, [0, 0, 1]));
+    ua.add(mk((v) => { v.box(-1, -4, 0, 1, 0, 2, T.col); v.box(-1, -4, 0, 1, -3, 2, T.col, M.NEON); }, [0, 0, 1]));
     const fa = new THREE.Group(); fa.position.y = -FTU(4);
-    fa.add(mk((v) => { v.box(-1, -3, 0, 1, 0, 2, skin); v.box(-1, -5, 0, 2, -3, 2, BOOT); }, [0, 0, 1]));
+    fa.add(mk((v) => { v.box(-1, -3, 0, 1, 0, 2, skin); v.box(-1, -1, 0, 1, 0, 2, T.col, M.NEON); v.box(-1, -5, 0, 2, -3, 2, BOOT); }, [0, 0, 1]));
     ua.add(fa); torso.add(ua); uarms.push(ua); farms.push(fa);
   }
   // the blaster sits in the right hand, barrel along the forearm
@@ -7088,8 +7092,9 @@ function makeWalker(team, variant, withChute) {
   }
   // a glowing team ring on the ground under every fighter
   const ring = new THREE.Mesh(new THREE.RingGeometry(1.3, 1.75, 30).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: new THREE.Color(T.col).multiplyScalar(1.6), transparent: true, opacity: 0.9, depthWrite: false }));
-  ring.castShadow = false; ring.receiveShadow = false; ring.visible = false;
+  ring.castShadow = false; ring.receiveShadow = false; ring.visible = false; ring.scale.setScalar(FSCALE);
   scene.add(ring);
+  g.scale.setScalar(FSCALE);
   g.visible = false;
   scene.add(g);
   return { g, spin, rig, torso, head, thighs, shins, uarms, farms, blaster, flash, chute, ring, flames, palette: [T.col, T.col, T.col, skin, PANTS, WHITE, T.dark, 0xff8a1e, 0xffd23e] };
@@ -7168,7 +7173,7 @@ function makeBar(team) {
 function makeActor(team, name, isBot, variant) {
   const a = isBot ? { pos: new THREE.Vector3(), yaw: 0, vx: 0, vz: 0, vy: 0, onGround: false, swim: false, air: 0, anim: 0, visY: 0 } : P;
   Object.assign(a, { team, name, isBot, hp: 100, alive: true, respawnT: 0, protect: 0, lastHurt: -99, tags: 0, busts: 0, fireT: Math.random(),
-    vel: new THREE.Vector3(), prev: new THREE.Vector3(), hr: 1.25, hy0: 0.4, hy1: 4.3, rapid: 0, seed: Math.random() * 20, kick: 0, flinch: 0, squash: 0, flipT: 0, aimW: 1, lastFire: -9 });
+    vel: new THREE.Vector3(), prev: new THREE.Vector3(), hr: 1.25 * FSCALE, hy0: 0.4, hy1: 4.3 * FSCALE, rapid: 0, seed: Math.random() * 20, kick: 0, flinch: 0, squash: 0, flipT: 0, aimW: 1, lastFire: -9 });
   a.model = makeWalker(team, variant, false);
   if (isBot) {
     a.bar = makeBar(team);
@@ -7232,7 +7237,7 @@ function nearestEnemy(a, maxD) {
   return best;
 }
 function lineOfSight(a, e) {
-  const ax = a.pos.x, ay = a.pos.y + 3.8, az = a.pos.z;
+  const ax = a.pos.x, ay = a.pos.y + 3.8 * FSCALE, az = a.pos.z;
   const dx = e.pos.x - ax, dy = e.pos.y + (e.hy0 + e.hy1) * 0.5 - ay, dz = e.pos.z - az;
   const d = Math.hypot(dx, dy, dz), n = Math.ceil(d / 1.3);
   for (let i = 1; i < n; i++) { const t = i / n; if (solidAt(ax + dx * t, ay + dy * t, az + dz * t)) return false; }
@@ -7336,7 +7341,7 @@ function jetFx(a, dt) {
   for (const sd of [-1, 1]) {
     if (Math.random() > dt * 40) continue;
     if (BLOCKS.length >= 900) BLOCKS.shift();
-    BLOCKS.push({ x: a.pos.x - fx * 1.05 + rx * sd * 0.45, y: a.pos.y + 1.6, z: a.pos.z - fz * 1.05 + rz * sd * 0.45,
+    BLOCKS.push({ x: a.pos.x - fx * 1.05 * FSCALE + rx * sd * 0.45 * FSCALE, y: a.pos.y + 1.6 * FSCALE, z: a.pos.z - fz * 1.05 * FSCALE + rz * sd * 0.45 * FSCALE,
       vx: (Math.random() - 0.5) * 3, vy: -14 - Math.random() * 8, vz: (Math.random() - 0.5) * 3,
       s: 0.22 + Math.random() * 0.2, life: 0.35 + Math.random() * 0.3, col: [0xffd060, 0xff8a20, 0xff4a10, 0xdddddd][(Math.random() * 4) | 0],
       rx: Math.random() * 6, ry: Math.random() * 6, spin: (Math.random() - 0.5) * 14, rest: false });
@@ -7365,7 +7370,7 @@ function playerFire(dt, camera) {
     for (const e of ACTORS) {
       if (e.team === P.team || !e.alive) continue;
       const dx = x - e.pos.x, dy = y - (e.pos.y + (e.hy0 + e.hy1) * 0.5), dz = z - e.pos.z;
-      if (dx * dx + dy * dy + dz * dz < 3.4) { hitT = t; break scan; }
+      if (dx * dx + dy * dy + dz * dz < 3.4 * FSCALE * FSCALE) { hitT = t; break scan; }
     }
   }
   if (P.mode === 'walk') muzzle(P, b_p); else b_p.set(P.pos.x + b_d.x * 3.4, P.pos.y + 1.4 + b_d.y * 3.4, P.pos.z + b_d.z * 3.4);
@@ -7455,7 +7460,7 @@ function updateBlocks(dt) {
 
 // ── bots ──
 function actorMove(a, mx, mz, jump, dt) {
-  const R = 0.75, H = 4.2, STEP = LEVEL.walkStep || 1.4, pos = a.pos;
+  const R = 0.95, H = 4.2 * FSCALE, STEP = LEVEL.walkStep || 1.4, pos = a.pos;
   const slow = a.swim ? 0.55 : 1;
   const k = ease(a.onGround || a.swim ? 12 : 4.5, dt);
   a.vx += (mx * slow - a.vx) * k; a.vz += (mz * slow - a.vz) * k;
@@ -7557,14 +7562,14 @@ function botStep(a, dt) {
 function poseBot(a, dt) {
   const W = a.model, e = a.ai.target;
   let ap = 0;
-  if (e && e.alive) ap = Math.atan2(e.pos.y + (e.hy0 + e.hy1) * 0.5 - (a.pos.y + 3), Math.hypot(e.pos.x - a.pos.x, e.pos.z - a.pos.z) || 1);
+  if (e && e.alive) ap = Math.atan2(e.pos.y + (e.hy0 + e.hy1) * 0.5 - (a.pos.y + 3 * FSCALE), Math.hypot(e.pos.x - a.pos.x, e.pos.z - a.pos.z) || 1);
   animFighter(a, dt, { aim: !!(e && e.alive), aimPitch: ap, sprint: !e });
   W.g.visible = !(a.protect > 0 && Math.floor(clock * 12) % 2);
   W.ring.visible = true;
   const far = battleCam.position.distanceToSquared(a.pos) > 120 * 120;
   a.bar.g.visible = !far;
   if (!far) {
-    a.bar.g.position.set(a.pos.x, a.visY + 6.3, a.pos.z);
+    a.bar.g.position.set(a.pos.x, a.visY + 6.3 * FSCALE + 0.4, a.pos.z);
     a.bar.g.quaternion.copy(battleCam.quaternion);
     const f = clamp(a.hp / 100, 0.001, 1);
     a.bar.fg.scale.x = f; a.bar.fg.position.x = -(1 - f) * 1.15;
@@ -7587,7 +7592,7 @@ function battleUpdate(dt, camera) {
     a.prev.copy(a.pos);
   }
   P.model.ring.visible = P.alive && P.mode === 'walk' && (P.onGround || !!P.riding);
-  if (P.mode === 'walk') { P.hr = 1.25; P.hy0 = 0.4; P.hy1 = 4.3; } else if (P.mode === 'kart' || P.mode === 'boat') { P.hr = 1.9; P.hy0 = 0.4; P.hy1 = 2.6; } else { P.hr = 2.4; P.hy0 = -0.6; P.hy1 = 0.8; }
+  if (P.mode === 'walk') { P.hr = 1.25 * FSCALE; P.hy0 = 0.4; P.hy1 = 4.3 * FSCALE; } else if (P.mode === 'kart' || P.mode === 'boat') { P.hr = 1.9; P.hy0 = 0.4; P.hy1 = 2.6; } else { P.hr = 2.4; P.hy0 = -0.6; P.hy1 = 0.8; }
   if (P.rapid > 0) P.rapid -= dt;
   rideControl(dt);
   updateDarts(dt);
