@@ -6567,9 +6567,11 @@ function stepWalk(dt) {
     if (P.onGround || P.swim) { P.vy = P.swim ? 16 : 27; P.onGround = false; P.jumps = 1; sfx('jump'); }
     else if ((P.jumps || 0) < 2) { P.vy = 24; P.jumps = 2; P.air = 0; P.flipT = 1; sfx('jump'); }
   }
-  const chute = !jetOn && !P.onGround && P.air > 1.9 && P.vy < -30;
+  const chute = false;
+  // long falls ease into a gentle float (no parachute); off the island edge you drop normally
+  const floatDown = !jetOn && !P.onGround && !P.swim && P.air > 1.1 && P.pos.y > LEVEL.gy - 40;
   if (!P.onGround) P.vy -= 42 * dt;
-  if (chute) P.vy = Math.max(P.vy, -13);
+  if (floatDown) P.vy = Math.max(P.vy, -12);
   if (jetOn) { P.vy = Math.min(P.vy + 96 * dt, run ? 30 : 22); jetFx(P, dt); }
   P.jetting = jetOn;
   P.vy = Math.max(P.vy, -60);
@@ -7167,7 +7169,7 @@ function makeActor(team, name, isBot, variant) {
   const a = isBot ? { pos: new THREE.Vector3(), yaw: 0, vx: 0, vz: 0, vy: 0, onGround: false, swim: false, air: 0, anim: 0, visY: 0 } : P;
   Object.assign(a, { team, name, isBot, hp: 100, alive: true, respawnT: 0, protect: 0, lastHurt: -99, tags: 0, busts: 0, fireT: Math.random(),
     vel: new THREE.Vector3(), prev: new THREE.Vector3(), hr: 1.25, hy0: 0.4, hy1: 4.3, rapid: 0, seed: Math.random() * 20, kick: 0, flinch: 0, squash: 0, flipT: 0, aimW: 1, lastFire: -9 });
-  a.model = makeWalker(team, variant, !isBot);
+  a.model = makeWalker(team, variant, false);
   if (isBot) {
     a.bar = makeBar(team);
     a.ai = { goal: 0, prev: -1, target: null, seenT: 0, thinkT: Math.random() * 0.3, strafe: 1, strafeT: 0, stuck: 0, lx: 0, lz: 0, wantMove: false, jump: false, side: 1, sideT: 0 };
