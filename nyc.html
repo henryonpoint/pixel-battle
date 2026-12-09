@@ -2051,6 +2051,7 @@ function gameInit(canvas, camera) {
   canvas.tabIndex = 0;
 
   document.body.classList.add('ready');
+  touchInit();
   window.__game = { ACTORS, TEAMS, RIDES, DARTS, BLOCKS, FIRE, joinTeam, bust, NAV, P, GAME, setMode, STARS, RINGS, LANDMARKS, solidAt, groundTop, KEYS, HIT, counts, respawn,
     sim: (secs, step = 1 / 60) => { for (let t = 0; t < secs; t += step) gameUpdate(step, camera); } };
 }
@@ -2778,6 +2779,122 @@ function battleInit(camera) {
   Object.assign(P, { team: 0, alive: true, hp: 100, protect: 0, riding: null, rapid: 0, fireT: 0, respawnT: 0 });
 }
 
+// ───────────────────────────── touch controls for phones and tablets ─────────────────────────────
+// Left thumb: a move stick. Right thumb: drag anywhere to look, plus Fire, Jump (hold to jetpack) and Ride.
+// The stick and buttons write into the same KEYS / HIT / FIRE state the keyboard and mouse use.
+const IS_TOUCH = (('ontouchstart' in window) || navigator.maxTouchPoints > 1) && !window.matchMedia('(hover: hover) and (pointer: fine)').matches;
+if (IS_TOUCH) {
+  const bigScreen = Math.min(screen.width, screen.height) >= 700;
+  GAME.quality = LEVEL.id === 'nyc' ? 0 : bigScreen ? 1 : 0;
+}
+
+function touchInit() {
+  if (!IS_TOUCH) return;
+  document.body.classList.add('touch');
+  const vp = document.querySelector('meta[name="viewport"]');
+  if (vp) vp.setAttribute('content', 'width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover');
+  const css = document.createElement('style');
+  css.textContent = `
+    body.touch, body.touch canvas#c { touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+    #tUI { position: fixed; inset: 0; pointer-events: none; display: none; z-index: 5; }
+    body.touch.playing #tUI { display: block; }
+    #tLook { position: absolute; inset: 0; pointer-events: auto; touch-action: none; }
+    .tCtl { position: absolute; pointer-events: auto; touch-action: none; border-radius: 50%; display: flex; align-items: center; justify-content: center; flex-direction: column;
+      color: #fff; font: 700 15px/1.1 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; text-align: center;
+      background: rgba(20, 18, 48, 0.42); border: 2px solid rgba(255, 255, 255, 0.35); box-shadow: 0 6px 20px rgba(0, 0, 0, 0.25); }
+    .tCtl small { font-size: 10px; font-weight: 600; opacity: .8; margin-top: 2px; }
+    .tCtl.on { background: rgba(255, 201, 60, 0.55); border-color: #ffe08a; }
+    #tStick { left: calc(22px + env(safe-area-inset-left)); bottom: calc(22px + env(safe-area-inset-bottom)); width: 150px; height: 150px; }
+    #tKnob { position: absolute; width: 62px; height: 62px; border-radius: 50%; background: rgba(255, 255, 255, 0.85); left: 44px; top: 44px; box-shadow: 0 3px 10px rgba(0,0,0,.3); }
+    #tFire { right: calc(26px + env(safe-area-inset-right)); bottom: calc(118px + env(safe-area-inset-bottom)); width: 96px; height: 96px; background: rgba(226, 52, 47, 0.5); font-size: 17px; }
+    #tJump { right: calc(132px + env(safe-area-inset-right)); bottom: calc(30px + env(safe-area-inset-bottom)); width: 86px; height: 86px; }
+    #tRide { right: calc(26px + env(safe-area-inset-right)); bottom: calc(26px + env(safe-area-inset-bottom)); width: 74px; height: 74px; font-size: 14px; }
+    #tMenu { right: calc(14px + env(safe-area-inset-right)); top: calc(14px + env(safe-area-inset-top)); width: 46px; height: 46px; border-radius: 12px; font-size: 18px; }
+    body.touch #help { display: none; }
+    body.touch #mapWrap { top: calc(70px + env(safe-area-inset-top)); bottom: auto; right: calc(14px + env(safe-area-inset-right)); padding: 5px; transform: scale(0.62); transform-origin: top right; }
+    body.touch #feed { top: calc(14px + env(safe-area-inset-top)); right: 74px; }
+    body.touch #health { bottom: calc(14px + env(safe-area-inset-bottom)); width: min(260px, 36vw); }
+    body.touch #ridePrompt { bottom: calc(220px + env(safe-area-inset-bottom)); }
+    body.touch #modes { padding: 7px 8px; min-width: 0; z-index: 7; }
+    body.touch .overlay { z-index: 10; }
+    body.touch #modes button { padding: 9px 9px; font-size: 13px; }
+    body.touch #modeLine { display: none; }
+    body.touch #cross { display: block; }
+    @media (max-width: 760px) { body.touch #feed { display: none; } body.touch #scorebar { top: auto; bottom: calc(58px + env(safe-area-inset-bottom)); padding: 4px 12px; } body.touch #scorebar b { font-size: 20px; } }
+  `;
+  document.head.appendChild(css);
+  const ui = document.createElement('div');
+  ui.id = 'tUI';
+  ui.innerHTML = `<div id="tLook"></div>
+    <div id="tStick" class="tCtl"><div id="tKnob"></div></div>
+    <div id="tFire" class="tCtl">${LEVEL.dart ? 'Throw' : 'Fire'}</div>
+    <div id="tJump" class="tCtl">Jump<small>hold to fly</small></div>
+    <div id="tRide" class="tCtl">Ride</div>
+    <div id="tMenu" class="tCtl">II</div>`;
+  document.body.appendChild(ui);
+  const pc = document.querySelector('#pause .card');
+  if (pc) {
+    const qb = document.createElement('button');
+    qb.className = 'btn'; qb.type = 'button'; qb.style.cssText = 'margin-left:8px;background:rgba(255,255,255,0.14);color:#fff;box-shadow:none';
+    const label = () => { qb.textContent = 'Graphics: ' + QUALITY_LEVELS[GAME.quality].name; };
+    label();
+    qb.addEventListener('click', () => { GAME.quality = (GAME.quality + 1) % QUALITY_LEVELS.length; GAME.qualityLocked = true; if (GAME.applyQuality) GAME.applyQuality(); label(); });
+    pc.appendChild(qb);
+  }
+  const keys = document.querySelector('#start .keys');
+  if (keys) keys.textContent = 'On a tablet or phone: the left stick moves, drag on the right to look, tap the buttons to jump, fire and ride. Hold Jump to fly the jetpack. Landscape works best.';
+
+  // ── move stick ──
+  const stick = $('tStick'), knob = $('tKnob');
+  let sid = null, scx = 0, scy = 0;
+  const R = 52;
+  const setStick = (dx, dy) => {
+    const l = Math.hypot(dx, dy), k = l > R ? R / l : 1;
+    dx *= k; dy *= k;
+    knob.style.transform = `translate(${dx}px, ${dy}px)`;
+    const x = dx / R, y = dy / R, m = Math.hypot(x, y);
+    const set = (code, on) => { if (on) KEYS[code] = true; else delete KEYS[code]; };
+    set('KeyW', y < -0.35); set('KeyS', y > 0.35); set('KeyA', x < -0.35); set('KeyD', x > 0.35);
+    set('ShiftLeft', m > 0.93);
+  };
+  stick.addEventListener('pointerdown', (e) => {
+    if (sid !== null) return;
+    sid = e.pointerId; stick.setPointerCapture(sid);
+    const r = stick.getBoundingClientRect(); scx = r.left + r.width / 2; scy = r.top + r.height / 2;
+    setStick(e.clientX - scx, e.clientY - scy); e.preventDefault();
+  });
+  stick.addEventListener('pointermove', (e) => { if (e.pointerId === sid) { setStick(e.clientX - scx, e.clientY - scy); e.preventDefault(); } });
+  const stickUp = (e) => { if (e.pointerId !== sid) return; sid = null; setStick(0, 0); };
+  stick.addEventListener('pointerup', stickUp); stick.addEventListener('pointercancel', stickUp);
+
+  // ── drag to look (any finger not on a control) ──
+  const look = $('tLook'), drags = new Map();
+  look.addEventListener('pointerdown', (e) => { look.setPointerCapture(e.pointerId); drags.set(e.pointerId, [e.clientX, e.clientY]); e.preventDefault(); });
+  look.addEventListener('pointermove', (e) => {
+    const p = drags.get(e.pointerId);
+    if (!p) return;
+    const dx = e.clientX - p[0], dy = e.clientY - p[1];
+    p[0] = e.clientX; p[1] = e.clientY;
+    P.camYaw -= dx * 0.0062; P.camPitch = clamp(P.camPitch + dy * 0.005, -1.2, 1.4); P.lookIdle = 0;
+    e.preventDefault();
+  });
+  const lookUp = (e) => drags.delete(e.pointerId);
+  look.addEventListener('pointerup', lookUp); look.addEventListener('pointercancel', lookUp);
+
+  // ── hold buttons ──
+  const hold = (id, down, up) => {
+    const el = $(id); let pid = null;
+    el.addEventListener('pointerdown', (e) => { if (pid !== null) return; pid = e.pointerId; el.setPointerCapture(pid); el.classList.add('on'); down(); e.preventDefault(); });
+    const end = (e) => { if (e.pointerId !== pid) return; pid = null; el.classList.remove('on'); up(); };
+    el.addEventListener('pointerup', end); el.addEventListener('pointercancel', end);
+  };
+  hold('tFire', () => { FIRE.down = true; }, () => { FIRE.down = false; });
+  hold('tJump', () => { HIT.Space = true; KEYS.Space = true; }, () => { delete KEYS.Space; });
+  hold('tRide', () => { KEYS.KeyE = true; }, () => { delete KEYS.KeyE; });
+  hold('tMenu', () => {}, () => { if (GAME.pause) GAME.pause(); });
+  window.addEventListener('blur', () => { setStick(0, 0); FIRE.down = false; delete KEYS.Space; delete KEYS.KeyE; });
+}
+
 
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
@@ -2851,7 +2968,7 @@ const MT = {
   DEEP1: M(0x4a4641, { j: .07 }), DEEP2: M(0x3c3935, { j: .07 }), DEEP3: M(0x55514b, { j: .06 }),
   MOSS: M(0x4b5a2c, { j: .1 }), MOSS2: M(0x5d6a32, { j: .1 }),
   BEDM: M(0x262d31), RIM1: M(0x6a6c71, { j: .08 }), RIM2: M(0x56585e, { j: .08 }), BAS1: M(0x4d4842, { j: .06 }), BAS2: M(0x3e3a35, { j: .06 }),
-  ASPH: M(0x2b2d31, { r: .9, j: .03 }), ASPH2: M(0x323438, { r: .9, j: .03 }), SIDE: M(0x8a8781, { j: .03 }), SIDE2: M(0x77746f, { j: .03 }),
+  ASPH: M(0x3c3f46, { r: .75, j: .03 }), ASPH2: M(0x45484f, { r: .75, j: .03 }), SIDE: M(0x8a8781, { j: .03 }), SIDE2: M(0x77746f, { j: .03 }),
   PLAZA: M(0xaaa398, { j: .04 }), PLAZA2: M(0x918b81, { j: .04 }), COB1: M(0x6e6863, { j: .07 }), COB2: M(0x56514d, { j: .07 }),
   SEAW: M(0x7a766f, { j: .05 }), DECK: M(0x4e4137, { j: .06 }), PILE: M(0x1e1814, { j: .08 }), SAND: M(0x9a8a6a, { j: .06 }),
   GRASS: M(0x48622f, { j: .07 }), GRASS2: M(0x3e5529, { j: .07 }), LAWN: M(0x5b7737, { j: .06 }), PATHM: M(0xaa9c81, { j: .04 }), FIELD: M(0x3d7a3a, { j: .03 }), FIELDL: M(0xd8dccc, { j: .02 }),
@@ -5160,7 +5277,7 @@ const camTarget = new THREE.Vector3(CAM.tx, CAM.ty, CAM.tz);
   const sc = key.shadow.camera; sc.left = -255; sc.right = 255; sc.top = 255; sc.bottom = -255; sc.near = 100; sc.far = 1300;
   key.shadow.bias = -0.0003; key.shadow.normalBias = 0.32; key.shadow.radius = 2.5;
   scene.add(key, key.target);
-  const fill = new THREE.DirectionalLight(0x6070b8, 0.5);
+  const fill = new THREE.DirectionalLight(0x6070b8, 0.5); NYC_LIGHTS.fill = fill;
   fill.position.set(220, 260, 520).add(camTarget); fill.target.position.copy(camTarget);
   scene.add(fill, fill.target);
   // Statue of Liberty floodlights (from the fort, warm white)
@@ -5239,6 +5356,11 @@ async function main() {
   NYCH.scene.add(scene);
   const { renderer, composer } = NYCH, rcam = NYCH.camera, canvas = renderer.domElement;
   const gcam = new THREE.PerspectiveCamera(60, 1, 0.3, 30000);
+  // game-only lighting: a soft sky/ground fill, a warm glow that follows you like nearby streetlamps, cab headlights
+  const L = NYCH.LIGHTS, root = NYCH.scene;
+  const hemi = new THREE.HemisphereLight(0xa8bcff, 0x8a6a4a, 0); root.add(hemi);
+  const glow = new THREE.PointLight(0xffd9a8, 0, 34, 1.0); root.add(glow);
+  const head = new THREE.SpotLight(0xfff0d0, 0, 40, 0.5, 0.6, 1.0); root.add(head, head.target);
   const bloom = composer.passes.find((p) => p.constructor.name === 'UnrealBloomPass' || p.strength !== undefined);
   let ph = 600;
   const resize = () => {
@@ -5252,6 +5374,8 @@ async function main() {
     composer.setSize(pw, ph);
     gcam.aspect = rcam.aspect = pw / ph;
     if (bloom) bloom.enabled = q.ao;
+    const ms = q.scale < 0.7 ? 2048 : 4096;
+    if (L.key.shadow.mapSize.x !== ms) { L.key.shadow.mapSize.set(ms, ms); if (L.key.shadow.map) { L.key.shadow.map.dispose(); L.key.shadow.map = null; } }
   };
   GAME.applyQuality = resize;
   resize();
@@ -5264,14 +5388,21 @@ async function main() {
     NYCT += dt;
     NYCH.pose(NYCT % NYCH.LOOP);
     if (GAME.playing) {
-      NYCH.U.ems.value = 2.6; renderer.toneMappingExposure = 1.0; if (bloom) bloom.strength = 0.22;
+      NYCH.U.ems.value = 3.4; renderer.toneMappingExposure = 1.1; if (bloom) bloom.strength = 0.26;
+      L.key.intensity = 0.95; L.fill.intensity = 0.7; hemi.intensity = 0.32;
       gameUpdate(dt, gcam);
+      const px = P.pos.x / K, py = P.pos.y / K, pz = P.pos.z / K, high = py > NYCH.GROUND + 30;
+      glow.position.set(px, py + 7, pz); glow.intensity = high || P.mode === 'plane' ? 0 : 7;
+      const car = P.mode === 'kart' && P.alive;
+      head.intensity = car ? 22 : 0;
+      if (car) { const fx = Math.cos(P.yaw), fz = -Math.sin(P.yaw); head.position.set(px + fx * 0.7, py + 0.45, pz + fz * 0.7); head.target.position.set(px + fx * 12, py - 0.6, pz + fz * 12); }
       nycAnimSleigh(dt);
       rcam.position.copy(gcam.position).multiplyScalar(1 / K);
       rcam.quaternion.copy(gcam.quaternion);
       rcam.fov = gcam.fov; rcam.near = 0.25; rcam.far = 6000;
     } else {
       NYCH.U.ems.value = 6.5; renderer.toneMappingExposure = 1.2; if (bloom) bloom.strength = 0.36;
+      L.key.intensity = 0.75; L.fill.intensity = 0.5; hemi.intensity = 0; glow.intensity = 0; head.intensity = 0;
       rcam.fov = rcam.aspect < 1 ? 46 : 30; rcam.near = 20; rcam.far = 6000;
     }
     rcam.updateProjectionMatrix();
